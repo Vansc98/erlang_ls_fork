@@ -14,7 +14,8 @@
 -export([
     apply_edits_single_line/1,
     apply_edits_multi_line/1,
-    apply_edits_unicode/1
+    apply_edits_unicode/1,
+    byte_offset/1
 ]).
 
 %%==============================================================================
@@ -184,4 +185,27 @@ apply_edits_unicode(_Config) ->
     ?assertEqual(<<"二郎㇐"/utf8>>, F(In, [C(2, 2, "㇐")])),
     ?assertEqual(<<"二郎㇐"/utf8>>, F(In, [C(2, 2, "㇐")])),
     ?assertEqual(<<"㇐二郎"/utf8>>, F(In, [C(0, 0, "㇐")])),
+    ok.
+
+byte_offset(_Config) ->
+    Line = <<"    io:format(\"[巅峰对决] ~p\", [ArenaId]),"/utf8>>,
+    Text = <<"abc\n", Line/binary, "\n">>,
+    %% ASCII columns are byte offsets.
+    ?assertEqual(0, els_text:byte_offset(Text, 1, 0)),
+    ?assertEqual(4, els_text:byte_offset(Text, 1, 4)),
+    ?assertEqual(15, els_text:byte_offset(Text, 1, 15)),
+    %% Four CJK characters take 12 bytes, but only four UTF-16 code units.
+    ?assertEqual(28, els_text:byte_offset(Text, 1, 20)),
+    ?assertEqual(35, els_text:byte_offset(Text, 1, 27)),
+    ?assertEqual(36, els_text:byte_offset(Text, 1, 28)),
+    ?assertEqual(43, els_text:byte_offset(Text, 1, 35)),
+    %% Columns past the end are clamped to the line length.
+    ?assertEqual(46, els_text:byte_offset(Text, 1, 99)),
+    %% Code points outside the BMP take two UTF-16 code units.
+    Emoji = <<"a😀b"/utf8>>,
+    ?assertEqual(1, els_text:byte_offset(Emoji, 0, 1)),
+    ?assertEqual(5, els_text:byte_offset(Emoji, 0, 3)),
+    ?assertEqual(6, els_text:byte_offset(Emoji, 0, 4)),
+    %% A column inside a surrogate pair is rounded down.
+    ?assertEqual(1, els_text:byte_offset(Emoji, 0, 2)),
     ok.

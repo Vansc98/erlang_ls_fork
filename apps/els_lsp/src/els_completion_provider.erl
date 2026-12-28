@@ -98,19 +98,23 @@ run_completion_job(Uri, Line, Character, TriggerKind, TriggerCharacter) ->
             true -> 1;
             false -> 0
         end,
-    Prefix =
+    %% The position is expressed in UTF-16 code units, while `els_text:line/3'
+    %% slices bytes. Convert the column to a byte offset first, otherwise lines
+    %% containing non-ASCII text would be cut too early.
+    PrefixColumn =
         case TriggerKind of
-            ?COMPLETION_TRIGGER_KIND_CHARACTER ->
-                els_text:line(Text, Line, Character - Length);
-            ?COMPLETION_TRIGGER_KIND_INVOKED ->
-                els_text:line(Text, Line, Character);
-            ?COMPLETION_TRIGGER_KIND_FOR_INCOMPLETE_COMPLETIONS ->
-                els_text:line(Text, Line, Character)
+            ?COMPLETION_TRIGGER_KIND_CHARACTER -> Character - Length;
+            ?COMPLETION_TRIGGER_KIND_INVOKED -> Character;
+            ?COMPLETION_TRIGGER_KIND_FOR_INCOMPLETE_COMPLETIONS -> Character
         end,
+    Prefix = els_text:line(
+        Text, Line, els_text:byte_offset(Text, Line, PrefixColumn)
+    ),
     Opts = #{
         trigger => TriggerCharacter,
         document => Document,
         line => Line + 1,
+        %% Kept in UTF-16 code units, as it is compared with POI columns.
         column => Character
     },
     Config = #{
@@ -447,7 +451,7 @@ find_completions(Prefix, TriggerKind, _Opts) ->
     completion_item().
 list_comprehension_completion_item(#{text := Text}, Line, Column) ->
     Suffix =
-        try els_text:get_char(Text, Line, Column + 1) of
+        try els_text:get_char(Text, Line, byte_column(Text, Line, Column)) of
             {ok, $]} ->
                 %% Don't include ']' if next character is a ']'
                 %% I.e if cursor is at []
@@ -477,7 +481,7 @@ list_comprehension_completion_item(#{text := Text}, Line, Column) ->
     completion_item().
 map_comprehension_completion_item(#{text := Text}, Line, Column) ->
     Suffix =
-        try els_text:get_char(Text, Line, Column + 1) of
+        try els_text:get_char(Text, Line, byte_column(Text, Line, Column)) of
             {ok, $}} ->
                 %% Don't include '}' if next character is a '}'
                 %% I.e if cursor is at #{}
@@ -722,10 +726,11 @@ binary_type_specifier(Label) ->
 complete_record_field(_Opts, [{atom, _, _}, {'=', _} | _]) ->
     [];
 complete_record_field(
-    #{document := Document, line := Line, column := Col},
+    #{document := #{text := Text} = Document, line := Line, column := Col},
     _Tokens
 ) ->
-    complete_record_field(Document, {Line, Col}, <<"key=val}.">>).
+    Pos = {Line, byte_column(Text, Line, Col)},
+    complete_record_field(Document, Pos, <<"key=val}.">>).
 
 -spec complete_record_field(map(), pos(), binary()) -> items().
 complete_record_field(#{text := Text0} = Document, Pos, Suffix) ->
@@ -1157,7 +1162,11 @@ completion_context(#{text := Text} = Document, Line, Column, Tokens) ->
             true ->
                 arity_only;
             false ->
-                case els_text:get_char(Text, Line, Column + 1) of
+                case
+                    els_text:get_char(
+                        Text, Line, byte_column(Text, Line, Column)
+                    )
+                of
                     {ok, $(} ->
                         %% Don't inlude args if next character is a '('
                         no_args;
@@ -1711,6 +1720,13 @@ filter_by_prefix(_Prefix, List, ToBinary, ItemFun) ->
 %%==============================================================================
 %% Helper functions
 %%==============================================================================
+%% @doc Convert a 0-based column expressed in UTF-16 code units (as received
+%% from the client) into the 1-based byte column used by the text helpers that
+%% locate a position in the document. `Line' is 1-based.
+-spec byte_column(binary(), line(), column()) -> pos_integer().
+byte_column(Text, Line, Column) ->
+    els_text:byte_offset(Text, Line - 1, Column) + 1.
+
 -spec completion_item(els_poi:poi(), item_format()) -> map().
 completion_item(POI, ItemFormat) ->
     completion_item(POI, #{}, ItemFormat, undefined).

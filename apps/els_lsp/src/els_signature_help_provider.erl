@@ -32,7 +32,11 @@ handle_request({signature_help, Params}) ->
         <<"textDocument">> := #{<<"uri">> := Uri}
     } = Params,
     {ok, #{text := Text} = Document} = els_utils:lookup_document(Uri),
-    Prefix = els_text:line(Text, Line, Character),
+    %% The position is expressed in UTF-16 code units, while `els_text:line/3'
+    %% slices bytes.
+    Prefix = els_text:line(
+        Text, Line, els_text:byte_offset(Text, Line, Character)
+    ),
     Tokens = lists:reverse(els_text:tokens(Prefix)),
     case find_signature(Tokens, Text, Line - 1) of
         {ok, Item, ActiveParameter} ->

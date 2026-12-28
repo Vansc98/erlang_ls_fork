@@ -39,6 +39,7 @@
     types_context/1,
     types_no_args/1,
     variables/1,
+    variables_with_unicode_prefix/1,
     remote_fun/1,
     snippets/1,
     resolve_application_local/1,
@@ -1514,6 +1515,25 @@ variables(Config) ->
     #{result := Completion} =
         els_client:completion(Uri, 5, 8, TriggerKind, <<"">>),
     ?assertEqual(lists:sort(Expected), lists:sort(Completion)),
+
+    ok.
+
+-spec variables_with_unicode_prefix(config()) -> ok.
+variables_with_unicode_prefix(Config) ->
+    TriggerKind = ?COMPLETION_TRIGGER_KIND_INVOKED,
+    Uri = ?config(completion_utf8_uri, Config),
+    %% The cursor is right after `ArenaId', on a line with four CJK characters
+    %% before it. Their UTF-16 column is smaller than their byte offset, so
+    %% slicing the line by column used to drop the variable token.
+    #{result := Completion} =
+        els_client:completion(Uri, 7, 36, TriggerKind, <<"">>),
+    Expected = [
+        #{
+            kind => ?COMPLETION_ITEM_KIND_VARIABLE,
+            label => <<"ArenaId">>
+        }
+    ],
+    ?assertEqual(Expected, Completion),
 
     ok.
 

@@ -7,6 +7,7 @@
     last_token/1,
     line/2,
     line/3,
+    byte_offset/3,
     get_char/3,
     range/3,
     split_at_line/2,
@@ -37,6 +38,18 @@ line(Text, LineNum) ->
 line(Text, LineNum, ColumnNum) ->
     Line = line(Text, LineNum),
     binary:part(Line, {0, ColumnNum}).
+
+%% @doc Convert a 0-based column expressed in UTF-16 code units (the default
+%% position encoding of the Language Server Protocol) into a 0-based byte
+%% offset within the given line.
+%%
+%%      Columns coming from the client cannot be used as byte offsets
+%%      directly: a character outside the ASCII range takes more than one
+%%      byte in the UTF-8 encoded text but a single UTF-16 code unit, so
+%%      byte based slicing would cut the line too early.
+-spec byte_offset(text(), line_num(), non_neg_integer()) -> non_neg_integer().
+byte_offset(Text, LineNum, Utf16Column) ->
+    byte_offset(line(Text, LineNum), Utf16Column, 0, 0).
 
 -spec get_char(text(), line_num(), column_num()) ->
     {ok, char()} | {error, out_of_range}.
@@ -208,3 +221,33 @@ pos(LineStarts, {LineNum, ColumnNum}) ->
         _ ->
             0
     end.
+
+-spec byte_offset(
+    text(), non_neg_integer(), non_neg_integer(), non_neg_integer()
+) -> non_neg_integer().
+byte_offset(_Line, Utf16Column, Utf16Column, Bytes) ->
+    Bytes;
+byte_offset(<<>>, _Utf16Column, _Utf16Units, Bytes) ->
+    Bytes;
+byte_offset(Line, Utf16Column, Utf16Units, Bytes) ->
+    {CharUnits, CharBytes, Rest} = next_char(Line),
+    case Utf16Units + CharUnits > Utf16Column of
+        true ->
+            %% The column points inside a surrogate pair. Do not split it.
+            Bytes;
+        false ->
+            byte_offset(
+                Rest, Utf16Column, Utf16Units + CharUnits, Bytes + CharBytes
+            )
+    end.
+
+-spec next_char(binary()) -> {non_neg_integer(), pos_integer(), binary()}.
+next_char(<<Char/utf8, Rest/binary>>) ->
+    {utf16_units(Char), byte_size(<<Char/utf8>>), Rest};
+next_char(<<_Byte, Rest/binary>>) ->
+    %% Not valid UTF-8. Treat each byte as a single code unit.
+    {1, 1, Rest}.
+
+-spec utf16_units(char()) -> pos_integer().
+utf16_units(Char) when Char > 16#FFFF -> 2;
+utf16_units(_Char) -> 1.
