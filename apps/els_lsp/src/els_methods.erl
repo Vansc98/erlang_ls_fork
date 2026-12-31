@@ -177,22 +177,24 @@ initialized(Params, State) ->
     %% Report to the user the server version
     {ok, Version} = application:get_key(?APP, vsn),
     ?LOG_INFO("initialized: [App=~p] [Version=~p]", [?APP, Version]),
-    BinVersion = els_utils:to_binary(Version),
-    Root = filename:basename(els_uri:path(els_config:get(root_uri))),
-    OTPVersion = els_utils:to_binary(erlang:system_info(otp_release)),
-    Message =
-        <<
-            "Erlang LS (in ", Root/binary, ")",
-            " --Node: ", (atom_to_binary(node()))/binary,
-            " --Version: ", BinVersion/binary, 
-            " --OTP Version: ", OTPVersion/binary
-        >>,
-    NMethod = <<"window/showMessage">>,
-    NParams = #{
-        type => ?MESSAGE_TYPE_INFO,
-        message => Message
-    },
-    {notification, NMethod, NParams, State}.
+    %% Startup notification disabled; original implementation kept for reference.
+    % BinVersion = els_utils:to_binary(Version),
+    % Root = filename:basename(els_uri:path(els_config:get(root_uri))),
+    % OTPVersion = els_utils:to_binary(erlang:system_info(otp_release)),
+    % Message =
+    %     <<
+    %         "Erlang LS (in ", Root/binary, ")",
+    %         " --Node: ", (atom_to_binary(node()))/binary,
+    %         " --Version: ", BinVersion/binary,
+    %         " --OTP Version: ", OTPVersion/binary
+    %     >>,
+    % NMethod = <<"window/showMessage">>,
+    % NParams = #{
+    %     type => ?MESSAGE_TYPE_INFO,
+    %     message => Message
+    % },
+    % {notification, NMethod, NParams, State}.
+    {noresponse, State}.
 
 %%==============================================================================
 %% shutdown
