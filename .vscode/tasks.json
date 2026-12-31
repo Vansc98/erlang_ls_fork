@@ -24,6 +24,7 @@
         {
             "label": "生成bin(windows)",
             // MacOs需要在 zsh 中执行 make all
+            // 测试提交
             "type": "shell",
             "command": "rebar3 escriptize",
             "group": {
